@@ -2,6 +2,7 @@ discord.py>=2.4
 httpx>=0.27
 python-dotenv>=1.0
 rust-map-parser>=0.4.0
-numpy
-Pillow
 python-a2s
+numpy
+scipy
+Pillow
