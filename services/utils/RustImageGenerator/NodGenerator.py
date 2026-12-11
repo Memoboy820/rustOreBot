@@ -26,16 +26,23 @@ _FONT_DIRS = [
 
 
 def get_font(names, size):
-    for n in names:
-        for folder in _FONT_DIRS:
-            p = folder / n
-            if p.exists():
+    wanted = [n.lower() for n in names]
+    for folder in _FONT_DIRS:
+        if not folder.exists():
+            continue
+        files = {p.name.lower(): p for p in folder.iterdir() if p.is_file()}
+        for n in wanted:
+            p = files.get(n)
+            if p:
                 try:
                     return ImageFont.truetype(str(p), size)
                 except OSError:
                     pass
     print("шрифт не найден:", names)
-    return ImageFont.load_default()
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 def find_icon(key):
     name = f"{key}_icon.png"
