@@ -30,7 +30,7 @@ from services.requests.RustRequests import (
 )
 from services.utils.RustImageGenerator.NodGenerator import render_ore_images
 from services.constants import (
-    URL_CACHE, OUT_DIR, FLIP_Y, RESULT_CACHE, RESULT_TTL,
+    URL_CACHE, OUT_DIR, FLIP_Y, RESULT_CACHE, RESULT_TTL, _HEADER_SETS
 )
 
 _locks: dict[str, asyncio.Lock] = {}

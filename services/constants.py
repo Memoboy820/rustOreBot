@@ -18,6 +18,14 @@ rustBearer = os.environ["RUST_BEARER"]
 
 # ===================== FILE DOWNLOAD PROPERTIES =======================
 
+_HEADER_SETS = [
+    {"User-Agent": "UnityPlayer/2022.3.62f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)"},
+    {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+     "Accept": "*/*"},
+    {"User-Agent": "Rust/Client"},
+]
+
 BASE_DIR = PROJECT_ROOT / "maps"
 MAPS_DIR = BASE_DIR / "maps"
 ORE_DIR = BASE_DIR / "ore_nodes"

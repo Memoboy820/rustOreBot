@@ -15,6 +15,7 @@ from services.constants import (
     SERVER_PREFIXES,
     map_token,
     rustBearer,
+    _HEADER_SETS
 )
 
 dotenv.load_dotenv()
@@ -157,6 +158,8 @@ async def find_url(rqs_client: httpx.AsyncClient, map_data, wipe_iso,
     return None
 
 
+
+
 async def download_file(rqs_client: httpx.AsyncClient, url, dest_dir, filename=None):
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -165,13 +168,21 @@ async def download_file(rqs_client: httpx.AsyncClient, url, dest_dir, filename=N
         return path
 
     tmp = path.with_suffix(path.suffix + ".part")
-    async with rqs_client.stream("GET", url) as response:
-        response.raise_for_status()
-        with open(tmp, "wb") as f:
-            async for chunk in response.aiter_bytes(1024 * 1024):
-                f.write(chunk)
-    tmp.replace(path)
-    return path
+    last_err = None
+    for headers in _HEADER_SETS:
+        try:
+            async with rqs_client.stream("GET", url, headers=headers) as response:
+                response.raise_for_status()
+                with open(tmp, "wb") as f:
+                    async for chunk in response.aiter_bytes(1024 * 1024):
+                        f.write(chunk)
+            tmp.replace(path)
+            return path
+        except httpx.HTTPStatusError as e:
+            last_err = e
+            if e.response.status_code not in (401, 403):
+                raise
+    raise last_err
 
 
 async def download_map(rqs_client: httpx.AsyncClient, url):
