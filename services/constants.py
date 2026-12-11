@@ -55,8 +55,8 @@ ORES = {
     "hqm":    {"title": "МВК",    "color": (235, 240, 245)},
 }
 
-FONT_BOLD = ["impact.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"]
-FONT_REG = ["arialbd.ttf", "arial.ttf", "DejaVuSans.ttf"]
+FONT_BOLD = ["arialbd.ttf", "DejaVuSans-Bold.ttf"]
+FONT_REG = ["arial.ttf", "DejaVuSans.ttf"]
 
 
 # ======================== IMAGE DECORATION PROPERTIES =======================

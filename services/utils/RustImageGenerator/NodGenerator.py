@@ -15,7 +15,27 @@ from services.constants import (
     FONT_BOLD,
     FONT_REG,
 )
+from services.constants import PROJECT_ROOT
 
+_FONT_DIRS = [
+    PROJECT_ROOT / "assets" / "fonts",
+    Path("/usr/share/fonts/truetype/dejavu"),
+    Path("/usr/share/fonts/dejavu"),
+    Path("C:/Windows/Fonts"),
+]
+
+
+def get_font(names, size):
+    for n in names:
+        for folder in _FONT_DIRS:
+            p = folder / n
+            if p.exists():
+                try:
+                    return ImageFont.truetype(str(p), size)
+                except OSError:
+                    pass
+    print("шрифт не найден:", names)
+    return ImageFont.load_default()
 
 def find_icon(key):
     name = f"{key}_icon.png"
@@ -24,16 +44,6 @@ def find_icon(key):
         if p.exists():
             return p
     return None
-
-
-def get_font(names, size):
-    for n in names:
-        for base in ("", "C:/Windows/Fonts/"):
-            try:
-                return ImageFont.truetype(base + n, size)
-            except OSError:
-                pass
-    return ImageFont.load_default()
 
 
 def shades(color):
