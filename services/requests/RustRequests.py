@@ -1,0 +1,215 @@
+import json
+import a2s
+import dotenv
+import httpx
+from asyncio import gather, sleep, to_thread
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from services.constants import (
+    INDEX_FILE,
+    MAPS_DIR,
+    ORE_DIR,
+    QUERY_PORT_CACHE,
+    SERVER_PREFIXES,
+    map_token,
+    rustBearer,
+)
+
+dotenv.load_dotenv()
+
+_api_client = None
+_rqs_client = None
+
+
+def get_api_client() -> httpx.AsyncClient:
+    global _api_client
+    if _api_client is None or _api_client.is_closed:
+        _api_client = httpx.AsyncClient(
+            base_url="https://api.rustmaps.com",
+            headers={
+                "User-Agent": "Mozilla/5.0",
+                "Accept": "application/json",
+                "Origin": "https://rustmaps.com",
+                "Referer": "https://rustmaps.com/",
+                "Authorization": f"Bearer {rustBearer}",
+            },
+            timeout=httpx.Timeout(10.0),
+            follow_redirects=True,
+        )
+    return _api_client
+
+
+def get_rqs_client() -> httpx.AsyncClient:
+    global _rqs_client
+    if _rqs_client is None or _rqs_client.is_closed:
+        _rqs_client = httpx.AsyncClient(
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=httpx.Timeout(15.0, read=60.0),
+            follow_redirects=True,
+        )
+    return _rqs_client
+
+
+async def close_client():
+    for client in (_api_client, _rqs_client):
+        if client is not None and not client.is_closed:
+            await client.aclose()
+
+
+def _rules_sync(ip, port):
+    return a2s.rules((ip, port), timeout=3)
+
+
+def _extract_level_url(rules):
+    for name in ("world.levelurl", "level_url"):
+        value = rules.get(name)
+        if value:
+            return value
+    return None
+
+
+def candidate_prefixes(map_data, server_name=""):
+    name = (server_name or "").strip().lower()
+    for key, prefix in SERVER_PREFIXES.items():
+        if key.strip().lower() == name:
+            return [prefix]
+    if map_data.get("isCustomMap") is False:
+        return ["procedural"]
+    print("кастомная карта, префикс не известен:", server_name)
+    return []
+
+
+async def probe_port(ip, port, map_id):
+    try:
+        rules = await to_thread(_rules_sync, ip, port)
+    except Exception:
+        return None
+    level_url = _extract_level_url(rules)
+    print(port, "ответил, level_url:", level_url)
+    if level_url and map_id in level_url:
+        return port, level_url
+    return None
+
+
+def save_index(map_id, map_path, ore_path):
+    INDEX_FILE.parent.mkdir(parents=True, exist_ok=True)
+    data = {}
+    if INDEX_FILE.exists():
+        data = json.loads(INDEX_FILE.read_text(encoding="utf-8"))
+    data[str(map_id)] = {
+        "map": Path(map_path).name if map_path else None,
+        "nodes": Path(ore_path).name if ore_path else None,
+    }
+    INDEX_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+async def search_server(api_client: httpx.AsyncClient, name: str,
+                        only_with_players: bool = True):
+    response = await api_client.get(
+        "/internal/v1/servers/search",
+        params={"input": name, "onlyServersWithPlayers": only_with_players},
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+async def get_map_info(api_client: httpx.AsyncClient, mapId: str):
+    response = await api_client.get(
+        f"/v4/maps/{mapId}",
+        headers={"X-API-Key": map_token},
+    )
+    response.raise_for_status()
+    return response.json()["data"]
+
+
+async def exists(rqs_client: httpx.AsyncClient, url, tries=3):
+    for i in range(tries):
+        try:
+            return (await rqs_client.head(url)).status_code == 200
+        except httpx.TransportError:
+            await sleep(1.5 * (i + 1))
+    return False
+
+
+async def find_url(rqs_client: httpx.AsyncClient, map_data, wipe_iso,
+                   server_name="", back=14, prefixes=None):
+    wipe = datetime.fromisoformat(wipe_iso.replace("Z", "+00:00")).date()
+    prefixes = prefixes or candidate_prefixes(map_data, server_name)
+    for prefix in prefixes:
+        for i in range(back + 1):
+            date = (wipe - timedelta(days=i)).strftime("%m-%d-%Y")
+            url = (f"https://maps.rustmaps.com/{map_data['saveVersion']}/{map_data['id']}/"
+                   f"{prefix}_{map_data['size']}_{map_data['seed']}_{date}.map")
+            if await exists(rqs_client, url):
+                print("префикс найден:", prefix)
+                return url
+            await sleep(0.1)
+    return None
+
+
+async def download_file(rqs_client: httpx.AsyncClient, url, dest_dir, filename=None):
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    path = dest_dir / (filename or url.rsplit("/", 1)[-1])
+    if path.exists() and path.stat().st_size > 0:
+        return path
+
+    tmp = path.with_suffix(path.suffix + ".part")
+    async with rqs_client.stream("GET", url) as response:
+        response.raise_for_status()
+        with open(tmp, "wb") as f:
+            async for chunk in response.aiter_bytes(1024 * 1024):
+                f.write(chunk)
+    tmp.replace(path)
+    return path
+
+
+async def download_map(rqs_client: httpx.AsyncClient, url):
+    return await download_file(rqs_client, url, MAPS_DIR)
+
+
+async def download_ore_nodes(rqs_client: httpx.AsyncClient, url, map_id):
+    return await download_file(rqs_client, url, ORE_DIR, f"{map_id}.json")
+
+
+async def get_map(rqs_client: httpx.AsyncClient, map_data, last_wipe_utc,
+                  back, server_name=""):
+    map_url = await find_url(rqs_client, map_data, last_wipe_utc,
+                             server_name=server_name, back=back)
+    if map_url:
+        print(map_url)
+        return await download_map(rqs_client, map_url)
+    return None
+
+
+async def get_level_url(ip, game_port, map_id):
+    key = (ip, game_port)
+    cached = QUERY_PORT_CACHE.get(key)
+    ports = [cached] if cached else list(dict.fromkeys(
+        [game_port + 1, game_port + 2, game_port, 28015, 28016, 28017]
+        + list(range(28000, 28031))
+    ))
+    found = await gather(*(probe_port(ip, p, map_id) for p in ports))
+    for item in found:
+        if item:
+            port, level_url = item
+            QUERY_PORT_CACHE[key] = port
+            return level_url
+    return None
+
+
+def find_key(obj, needle):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if needle in k.lower() and isinstance(v, str) and v.startswith("http"):
+                return v
+            found = find_key(v, needle)
+            if found:
+                return found
+    elif isinstance(obj, list):
+        for v in obj:
+            found = find_key(v, needle)
+            if found:
+                return found
+    return None
