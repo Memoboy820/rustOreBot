@@ -5,6 +5,7 @@ import httpx
 from asyncio import gather, sleep, to_thread
 from datetime import datetime, timedelta
 from pathlib import Path
+import asyncio
 
 from services.constants import (
     INDEX_FILE,
@@ -183,19 +184,22 @@ async def get_map(rqs_client: httpx.AsyncClient, map_data, last_wipe_utc,
     return None
 
 
-async def get_level_url(ip, game_port, map_id):
-    key = (ip, game_port)
-    cached = QUERY_PORT_CACHE.get(key)
-    ports = [cached] if cached else list(dict.fromkeys(
-        [game_port + 1, game_port + 2, game_port, 28015, 28016, 28017]
-        + list(range(28000, 28031))
-    ))
-    found = await gather(*(probe_port(ip, p, map_id) for p in ports))
-    for item in found:
-        if item:
-            port, level_url = item
-            QUERY_PORT_CACHE[key] = port
-            return level_url
+async def get_level_url(ip: str, port: int, map_id: str = None) -> str | None:
+    """Ссылка на .map из A2S rules сервера."""
+    if a2s is None:
+        return None
+    for p in (port + 1, port + 2, port):
+        try:
+            rules = await asyncio.wait_for(a2s.arules((ip, p)), timeout=6)
+        except Exception as e:
+            print(f"a2s {ip}:{p}: {type(e).__name__}")
+            continue
+        for key in ("world.levelurl", "level_url"):
+            val = rules.get(key)
+            if isinstance(val, str) and val.startswith("http"):
+                return val
+        print(f"a2s {ip}:{p}: ответ есть, но ссылки на карту нет")
+        return None
     return None
 
 
