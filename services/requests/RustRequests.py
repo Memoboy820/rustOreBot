@@ -184,22 +184,45 @@ async def get_map(rqs_client: httpx.AsyncClient, map_data, last_wipe_utc,
     return None
 
 
-async def get_level_url(ip: str, port: int, map_id: str = None) -> str | None:
-    """Ссылка на .map из A2S rules сервера."""
+def _norm(s: str) -> str:
+    return " ".join((s or "").lower().split())
+
+
+async def _probe(ip: str, port: int, want: str) -> str | None:
+    try:
+        info = await asyncio.wait_for(a2s.ainfo((ip, port)), timeout=4)
+    except Exception:
+        return None
+    got = _norm(info.server_name)
+    print(f"a2s {ip}:{port}: отвечает как «{info.server_name}»")
+    if want and not (got.startswith(want[:25]) or want.startswith(got[:25])):
+        return None
+    try:
+        rules = await asyncio.wait_for(a2s.arules((ip, port)), timeout=6)
+    except Exception:
+        return None
+    for key in ("world.levelurl", "level_url"):
+        val = rules.get(key)
+        if isinstance(val, str) and val.startswith("http"):
+            return val
+    return None
+
+
+async def get_level_url(ip: str, port: int, map_id=None,
+                        server_name: str = "") -> str | None:
     if a2s is None:
         return None
-    for p in (port + 1, port + 2, port):
-        try:
-            rules = await asyncio.wait_for(a2s.arules((ip, p)), timeout=6)
-        except Exception as e:
-            print(f"a2s {ip}:{p}: {type(e).__name__}")
-            continue
-        for key in ("world.levelurl", "level_url"):
-            val = rules.get(key)
-            if isinstance(val, str) and val.startswith("http"):
-                return val
-        print(f"a2s {ip}:{p}: ответ есть, но ссылки на карту нет")
-        return None
+    want = _norm(server_name)
+    ports = [p for p in range(port - 5, port + 21) if p > 0]
+    tasks = [asyncio.create_task(_probe(ip, p, want)) for p in ports]
+    try:
+        for fut in asyncio.as_completed(tasks):
+            url = await fut
+            if url:
+                return url
+    finally:
+        for t in tasks:
+            t.cancel()
     return None
 
 
