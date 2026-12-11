@@ -190,7 +190,7 @@ def _norm(s: str) -> str:
 
 async def _probe(ip: str, port: int, want: str) -> str | None:
     try:
-        info = await asyncio.wait_for(a2s.ainfo((ip, port)), timeout=4)
+        info = await a2s.ainfo((ip, port), timeout=3.0)
     except Exception:
         return None
     got = _norm(info.server_name)
@@ -198,7 +198,7 @@ async def _probe(ip: str, port: int, want: str) -> str | None:
     if want and not (got.startswith(want[:25]) or want.startswith(got[:25])):
         return None
     try:
-        rules = await asyncio.wait_for(a2s.arules((ip, port)), timeout=6)
+        rules = await a2s.arules((ip, port), timeout=5.0)
     except Exception:
         return None
     for key in ("world.levelurl", "level_url"):
@@ -214,15 +214,12 @@ async def get_level_url(ip: str, port: int, map_id=None,
         return None
     want = _norm(server_name)
     ports = [p for p in range(port - 5, port + 21) if p > 0]
-    tasks = [asyncio.create_task(_probe(ip, p, want)) for p in ports]
-    try:
-        for fut in asyncio.as_completed(tasks):
-            url = await fut
-            if url:
-                return url
-    finally:
-        for t in tasks:
-            t.cancel()
+    results = await asyncio.gather(
+        *(_probe(ip, p, want) for p in ports), return_exceptions=True
+    )
+    for r in results:
+        if isinstance(r, str) and r:
+            return r
     return None
 
 
