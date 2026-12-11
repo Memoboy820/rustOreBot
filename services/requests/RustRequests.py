@@ -70,13 +70,21 @@ def _extract_level_url(rules):
     return None
 
 
+def _norm_name(s: str) -> str:
+    return " ".join((s or "").lower().split())
+
+
 def candidate_prefixes(map_data, server_name=""):
-    name = (server_name or "").strip().lower()
-    for key, prefix in SERVER_PREFIXES.items():
-        if key.strip().lower() == name:
-            return [prefix]
+    name = _norm_name(server_name)
+
+    # Сначала длинные ключи, чтобы более точное совпадение побеждало
+    for key in sorted(SERVER_PREFIXES, key=len, reverse=True):
+        if _norm_name(key) in name:
+            return [SERVER_PREFIXES[key]]
+
     if map_data.get("isCustomMap") is False:
         return ["procedural"]
+
     print("кастомная карта, префикс не известен:", server_name)
     return []
 
