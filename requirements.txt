@@ -4,3 +4,4 @@ python-dotenv>=1.0
 rust-map-parser>=0.4.0
 numpy
 Pillow
+python-a2s
