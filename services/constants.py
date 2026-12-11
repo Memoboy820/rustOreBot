@@ -25,7 +25,7 @@ INDEX_FILE = PROJECT_ROOT / "cache" / "index.json"
 QUERY_PORT_CACHE = {}
 
 SERVER_PREFIXES = {
-    "Reddit.com/r/PLayRust - EU Trio": "RedditMaps",
+    "Reddit.com/r/PLayRust": "RedditMaps",
 }
 
 

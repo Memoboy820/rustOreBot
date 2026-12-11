@@ -77,7 +77,7 @@ def _norm_name(s: str) -> str:
 def candidate_prefixes(map_data, server_name=""):
     name = _norm_name(server_name)
 
-    # Сначала длинные ключи, чтобы более точное совпадение побеждало
+    # Сначала длинные ключи
     for key in sorted(SERVER_PREFIXES, key=len, reverse=True):
         if _norm_name(key) in name:
             return [SERVER_PREFIXES[key]]
