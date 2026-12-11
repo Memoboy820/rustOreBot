@@ -187,7 +187,6 @@ async def get_map(rqs_client: httpx.AsyncClient, map_data, last_wipe_utc,
     map_url = await find_url(rqs_client, map_data, last_wipe_utc,
                              server_name=server_name, back=back)
     if map_url:
-        print(map_url)
         return await download_map(rqs_client, map_url)
     return None
 

@@ -26,6 +26,10 @@ QUERY_PORT_CACHE = {}
 
 SERVER_PREFIXES = {
     "Reddit.com/r/PLayRust": "RedditMaps",
+    "Rusticated.com": "RusticatedGeneratedMaps",
+    "Rustopia.gg": "RustopiaMapping",
+    "Rusty Moose": "MooseMaps",
+    "Rustafied.com": "RustafiedCustomMap", 
 }
 
 

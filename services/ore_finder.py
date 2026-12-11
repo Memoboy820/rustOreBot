@@ -49,7 +49,7 @@ class OreResult:
     cached: bool = False
 
 
-# ---------- чистка output ----------
+# ---------- чистка аутпуиа ----------
 
 def cleanup_output(root: Path = OUT_DIR) -> int:
     """Удаляет в root всё, кроме .png, и пустые папки. Возвращает число удалённых файлов."""
@@ -69,7 +69,7 @@ def cleanup_output(root: Path = OUT_DIR) -> int:
     return removed
 
 
-# ---------- кэш готовых результатов (по названию сервера) ----------
+# ------------- кэш готовых результатов по названию сервера ----------
 
 def _norm_name(name: str) -> str:
     return " ".join((name or "").lower().split())
@@ -200,7 +200,7 @@ async def _get_ore_path(rqs, map_data: dict):
 async def build_ore_maps(server_name: str, interaction: discord.Interaction) -> OreResult:
     step = "старт"
     try:
-        # 1. Быстрый путь: свежий результат по названию, без запросов
+        
         step = "проверка кэша"
         entry = _results_load().get(_norm_name(server_name))
         if entry and _entry_files_ok(entry):
@@ -223,7 +223,7 @@ async def build_ore_maps(server_name: str, interaction: discord.Interaction) -> 
         map_data = await get_map_info(api, s["mapId"])
         map_id = map_data["id"]
 
-        # 2. Кэш устарел по времени, но карта та же (вайпа не было)
+
         if entry and _entry_files_ok(entry) and entry.get("map_id") == str(map_id):
             _results_touch(server_name, entry)
             return _entry_to_result(entry)
